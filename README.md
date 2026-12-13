@@ -152,7 +152,8 @@ android_mirror/
 ├── README.md                                 # Usage, setup, and shortcut reference
 ├── SECURITY.md                               # Security model & private vulnerability reporting
 ├── docs/
-│   └── ARCHITECTURE.md                       # Wire protocol & subsystem internals
+│   ├── ARCHITECTURE.md                       # Wire protocol & subsystem internals
+│   └── SESSION_AUTH.md                       # Step-by-step 128-bit session token handshake
 ├── scripts/
 │   ├── build_server.sh                       # Compiles Java -> DEX into android-mirror-server.jar
 │   └── package_app.sh                        # Builds release binary & packages build/AndroidMirror.app
