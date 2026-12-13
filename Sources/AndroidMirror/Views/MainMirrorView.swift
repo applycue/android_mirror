@@ -67,7 +67,7 @@ public struct MainMirrorView: View {
             androidNavigationBar
         }
         .preferredColorScheme(.dark)
-        .frame(minWidth: 460, minHeight: 740)
+        .frame(minWidth: 440, minHeight: 580)
     }
 
     // MARK: - Top Toolbar
@@ -118,6 +118,9 @@ public struct MainMirrorView: View {
             .menuStyle(.borderlessButton)
             .fixedSize()
             .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 7))
+
+            // Zoom & Window Size Control Group
+            zoomToolbarControl
 
             // Quality Selector
             Menu {
@@ -237,35 +240,147 @@ public struct MainMirrorView: View {
         return "\(pw)×\(ph) • \(session.currentFPS) FPS"
     }
 
+    // MARK: - Zoom & Screen Size Toolbar Control
+
+    private var zoomToolbarControl: some View {
+        HStack(spacing: 2) {
+            Button {
+                session.zoomOut()
+            } label: {
+                Image(systemName: "minus.magnifyingglass")
+                    .font(.system(size: 11, weight: .semibold))
+                    .frame(width: 24, height: 24)
+            }
+            .buttonStyle(.plain)
+            .disabled(session.zoomScale <= 1.005)
+            .opacity(session.zoomScale <= 1.005 ? 0.4 : 1.0)
+            .help("Zoom Out (⌘-)")
+
+            Menu {
+                Section("Viewport Magnifier Zoom") {
+                    ForEach([1.0, 1.25, 1.5, 2.0, 3.0, 4.0], id: \.self) { level in
+                        Button {
+                            session.setZoom(level)
+                        } label: {
+                            HStack {
+                                Text("\(Int(level * 100))%\(level == 1.0 ? " (Actual)" : "")")
+                                if abs(session.zoomScale - level) < 0.05 {
+                                    Image(systemName: "checkmark")
+                                }
+                            }
+                        }
+                    }
+                    if session.isZoomedIn {
+                        Button("Reset Zoom & Pan (⌘0)") {
+                            session.resetZoom()
+                        }
+                    }
+                }
+
+                Divider()
+
+                Section("Bigger Screen / Window Size") {
+                    ForEach(WindowScalePreset.allCases) { preset in
+                        Button(preset.rawValue) {
+                            session.applyWindowScale(preset)
+                        }
+                    }
+                    Button("Toggle Full Screen (⌃⌘F)") {
+                        session.toggleFullScreen()
+                    }
+                }
+            } label: {
+                Text("\(session.zoomPercentage)%")
+                    .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                    .padding(.horizontal, 4)
+                    .padding(.vertical, 3)
+            }
+            .menuStyle(.borderlessButton)
+            .fixedSize()
+            .help("Zoom Level & Window Size Presets")
+
+            Button {
+                session.zoomIn()
+            } label: {
+                Image(systemName: "plus.magnifyingglass")
+                    .font(.system(size: 11, weight: .semibold))
+                    .frame(width: 24, height: 24)
+            }
+            .buttonStyle(.plain)
+            .disabled(session.zoomScale >= VideoViewportGeometry.maxZoomScale - 0.005)
+            .opacity(session.zoomScale >= VideoViewportGeometry.maxZoomScale - 0.005 ? 0.4 : 1.0)
+            .help("Zoom In (⌘+)")
+        }
+        .padding(.horizontal, 4)
+        .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 7))
+    }
+
     // MARK: - Phone Bezel & Interactive Screen
 
     private var phoneViewportContainer: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: 28, style: .continuous)
-                .fill(Color(white: 0.03))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 28, style: .continuous)
-                        .strokeBorder(
-                            LinearGradient(
-                                colors: [Color.white.opacity(0.24), Color.white.opacity(0.07)],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            ),
-                            lineWidth: 2
-                        )
-                )
-                .shadow(color: .black.opacity(0.65), radius: 22, x: 0, y: 12)
+        GeometryReader { geo in
+            let availW = max(120, geo.size.width)
+            let availH = max(120, geo.size.height)
+            let aspect = max(0.2, videoAspectRatio)
 
-            InteractiveScreenView(session: session)
-                .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-                .padding(7)
+            let baseH = min(availH, availW / aspect)
+            let baseW = baseH * aspect
 
-            if !session.isStreaming {
-                emptyStateOverlay
-                    .padding(24)
+            let containerW = min(availW, baseW * session.zoomScale)
+            let containerH = min(availH, baseH * session.zoomScale)
+
+            ZStack {
+                RoundedRectangle(cornerRadius: 28, style: .continuous)
+                    .fill(Color(white: 0.03))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 28, style: .continuous)
+                            .strokeBorder(
+                                LinearGradient(
+                                    colors: [Color.white.opacity(0.24), Color.white.opacity(0.07)],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                ),
+                                lineWidth: 2
+                            )
+                    )
+                    .shadow(color: .black.opacity(0.65), radius: 22, x: 0, y: 12)
+
+                InteractiveScreenView(session: session)
+                    .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                    .padding(7)
+
+                if session.isZoomedIn {
+                    VStack {
+                        HStack(spacing: 8) {
+                            Image(systemName: "magnifyingglass")
+                                .font(.system(size: 10, weight: .bold))
+                            Text("\(session.zoomPercentage)% • ⌥-Drag to pan")
+                                .font(.system(size: 11, weight: .medium))
+                            Button("Reset") {
+                                session.resetZoom()
+                            }
+                            .buttonStyle(.plain)
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundStyle(Color.accentColor)
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 5)
+                        .background(.ultraThinMaterial, in: Capsule())
+                        .overlay(Capsule().stroke(Color.white.opacity(0.18), lineWidth: 1))
+                        .padding(.top, 14)
+
+                        Spacer()
+                    }
+                }
+
+                if !session.isStreaming {
+                    emptyStateOverlay
+                        .padding(24)
+                }
             }
+            .frame(width: containerW, height: containerH)
+            .position(x: geo.size.width * 0.5, y: geo.size.height * 0.5)
         }
-        .aspectRatio(videoAspectRatio, contentMode: .fit)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
@@ -367,62 +482,94 @@ public struct MainMirrorView: View {
 
     private var sideUtilityRail: some View {
         VStack(spacing: 10) {
+            // Always-enabled bigger-screen & zoom buttons
             utilityIconButton(
-                icon: "power",
-                tooltip: "Power / Lock Button"
+                icon: "arrow.up.left.and.arrow.down.right",
+                tooltip: "Fit Mac Screen Height (⌃⌘Z)"
             ) {
-                session.togglePower()
+                session.applyWindowScale(.fitDisplay)
             }
 
             utilityIconButton(
-                icon: "sun.max.fill",
-                tooltip: "Wake Screen (⌘K)"
+                icon: "plus.magnifyingglass",
+                tooltip: "Zoom In (⌘+ / ⌘-Scroll)"
             ) {
-                session.wakeScreen()
+                session.zoomIn()
             }
 
-            Divider()
-                .frame(width: 24)
-                .overlay(Color.white.opacity(0.14))
-
-            utilityIconButton(
-                icon: "speaker.wave.3.fill",
-                tooltip: "Volume Up"
-            ) {
-                session.volumeUp()
-            }
-
-            utilityIconButton(
-                icon: "speaker.wave.1.fill",
-                tooltip: "Volume Down"
-            ) {
-                session.volumeDown()
+            if session.isZoomedIn {
+                utilityIconButton(
+                    icon: "1.magnifyingglass",
+                    tooltip: "Reset Zoom to 100% (⌘0)"
+                ) {
+                    session.resetZoom()
+                }
             }
 
             Divider()
                 .frame(width: 24)
                 .overlay(Color.white.opacity(0.14))
 
-            utilityIconButton(
-                icon: "bell.badge.fill",
-                tooltip: "Expand Notification Shade"
-            ) {
-                session.expandNotifications()
-            }
+            VStack(spacing: 10) {
+                utilityIconButton(
+                    icon: "power",
+                    tooltip: "Power / Lock Button"
+                ) {
+                    session.togglePower()
+                }
 
-            utilityIconButton(
-                icon: "doc.on.clipboard.fill",
-                tooltip: "Paste Mac Clipboard to Device (⌘V)"
-            ) {
-                session.pasteMacClipboard()
-            }
+                utilityIconButton(
+                    icon: "sun.max.fill",
+                    tooltip: "Wake Screen (⌘K)"
+                ) {
+                    session.wakeScreen()
+                }
 
-            utilityIconButton(
-                icon: "camera.fill",
-                tooltip: "Save PNG Screenshot (⌘S)"
-            ) {
-                session.saveScreenshot()
+                Divider()
+                    .frame(width: 24)
+                    .overlay(Color.white.opacity(0.14))
+
+                utilityIconButton(
+                    icon: "speaker.wave.3.fill",
+                    tooltip: "Volume Up"
+                ) {
+                    session.volumeUp()
+                }
+
+                utilityIconButton(
+                    icon: "speaker.wave.1.fill",
+                    tooltip: "Volume Down"
+                ) {
+                    session.volumeDown()
+                }
+
+                Divider()
+                    .frame(width: 24)
+                    .overlay(Color.white.opacity(0.14))
+
+                utilityIconButton(
+                    icon: "bell.badge.fill",
+                    tooltip: "Expand Notification Shade"
+                ) {
+                    session.expandNotifications()
+                }
+
+                utilityIconButton(
+                    icon: "doc.on.clipboard.fill",
+                    tooltip: "Paste Mac Clipboard to Device (⌘V)"
+                ) {
+                    session.pasteMacClipboard()
+                }
+
+                utilityIconButton(
+                    icon: "camera.fill",
+                    tooltip: "Save PNG Screenshot (⌘S)"
+                ) {
+                    session.saveScreenshot()
+                }
             }
+            .disabled(!session.isStreaming)
+            .opacity(session.isStreaming ? 1.0 : 0.45)
         }
         .padding(.vertical, 12)
         .padding(.horizontal, 8)
@@ -431,8 +578,6 @@ public struct MainMirrorView: View {
             RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .stroke(Color.white.opacity(0.09), lineWidth: 1)
         )
-        .disabled(!session.isStreaming)
-        .opacity(session.isStreaming ? 1.0 : 0.45)
     }
 
     private func utilityIconButton(icon: String, tooltip: String, action: @escaping () -> Void) -> some View {

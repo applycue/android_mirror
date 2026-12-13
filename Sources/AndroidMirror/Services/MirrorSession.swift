@@ -8,6 +8,7 @@ public enum StreamQualityPreset: String, CaseIterable, Identifiable, Sendable {
     case fast720 = "720p Ultra-Low Latency"
     case balanced1280 = "1080p+ Balanced"
     case sharp1920 = "Full HD Sharp"
+    case nativeQHD = "Native QHD+ (Max Clarity)"
 
     public var id: String { rawValue }
 
@@ -16,6 +17,7 @@ public enum StreamQualityPreset: String, CaseIterable, Identifiable, Sendable {
         case .fast720: return 960
         case .balanced1280: return 1280
         case .sharp1920: return 1920
+        case .nativeQHD: return 3200
         }
     }
 
@@ -24,8 +26,18 @@ public enum StreamQualityPreset: String, CaseIterable, Identifiable, Sendable {
         case .fast720: return 5_000_000
         case .balanced1280: return 8_000_000
         case .sharp1920: return 14_000_000
+        case .nativeQHD: return 20_000_000
         }
     }
+}
+
+public enum WindowScalePreset: String, CaseIterable, Identifiable, Sendable {
+    case standard = "Standard Window (1×)"
+    case large = "Large Window (1.25×)"
+    case extraLarge = "Extra-Large Window (1.5×)"
+    case fitDisplay = "Fit Mac Screen Height"
+
+    public var id: String { rawValue }
 }
 
 public enum SessionStatus: Equatable {
@@ -161,6 +173,10 @@ public final class MirrorSession: ObservableObject {
     @Published public private(set) var physicalSize: CGSize = CGSize(width: 1080, height: 2400)
     @Published public private(set) var currentFPS: Int = 0
     @Published public private(set) var toastMessage: String?
+
+    // Viewport zoom (1.0x ... 4.0x) and pan offset (in top-left view coordinates)
+    @Published public var zoomScale: CGFloat = 1.0
+    @Published public var panOffset: CGPoint = .zero
 
     /// Direct low-overhead frame sink bound to `VideoCanvasNSView`.
     public var onDecodedFrame: ((CVPixelBuffer) -> Void)?
@@ -370,6 +386,7 @@ public final class MirrorSession: ObservableObject {
                             guard let self, self.socket === socket else { return }
                             self.videoSize = CGSize(width: config.videoWidth, height: config.videoHeight)
                             self.physicalSize = CGSize(width: config.physicalWidth, height: config.physicalHeight)
+                            self.panOffset = .zero
                         }
 
                     default:
@@ -515,7 +532,7 @@ public final class MirrorSession: ObservableObject {
         formatter.dateFormat = "yyyy-MM-dd_HH-mm-ss"
         panel.nameFieldStringValue = "android_screenshot_\(formatter.string(from: Date())).png"
 
-        if panel.runModal() == .OK, let destURL = panel.url {
+            if panel.runModal() == .OK, let destURL = panel.url {
             let bitmapRep = NSBitmapImageRep(cgImage: cgImage)
             if let pngData = bitmapRep.representation(using: .png, properties: [:]) {
                 do {
@@ -526,6 +543,169 @@ public final class MirrorSession: ObservableObject {
                 }
             }
         }
+    }
+
+    // MARK: - Viewport Zoom, Pan & Mac Window Scaling
+
+    public var zoomPercentage: Int {
+        Int(round(zoomScale * 100))
+    }
+
+    public var isZoomedIn: Bool {
+        zoomScale > 1.005
+    }
+
+    public func zoomIn() {
+        let stepped = (round(zoomScale * 4.0) + 1.0) / 4.0
+        setZoom(stepped)
+    }
+
+    public func zoomOut() {
+        let stepped = (round(zoomScale * 4.0) - 1.0) / 4.0
+        setZoom(stepped)
+    }
+
+    public func resetZoom() {
+        zoomScale = 1.0
+        panOffset = .zero
+    }
+
+    public func setZoom(_ newScale: CGFloat) {
+        let clamped = newScale.clamped(to: VideoViewportGeometry.minZoomScale...VideoViewportGeometry.maxZoomScale)
+        zoomScale = clamped
+        if clamped <= 1.005 {
+            panOffset = .zero
+        }
+    }
+
+    /// Smoothly zooms around a specific cursor location inside `containerBounds` (top-left coordinates)
+    /// so the UI element under the cursor remains anchored in place.
+    public func zoomAroundPoint(
+        _ topLeftPoint: CGPoint,
+        in containerBounds: CGRect,
+        scaleDelta: CGFloat
+    ) {
+        let oldScale = zoomScale
+        let newScale = (oldScale + scaleDelta)
+            .clamped(to: VideoViewportGeometry.minZoomScale...VideoViewportGeometry.maxZoomScale)
+        guard abs(newScale - oldScale) > 0.0005 else { return }
+
+        if newScale <= 1.002 {
+            resetZoom()
+            return
+        }
+
+        let anchorNorm = VideoViewportGeometry.normalizedPoint(
+            for: topLeftPoint,
+            videoSize: videoSize,
+            in: containerBounds,
+            zoomScale: oldScale,
+            panOffset: panOffset,
+            clampToEdges: true
+        ) ?? CGPoint(x: 0.5, y: 0.5)
+
+        let base = VideoViewportGeometry.fittedRect(videoSize: videoSize, in: containerBounds)
+        let newWidth = base.width * newScale
+        let newHeight = base.height * newScale
+
+        // Solve for center so topLeftPoint == newMin + anchorNorm * newSize
+        let desiredMinX = topLeftPoint.x - anchorNorm.x * newWidth
+        let desiredMinY = topLeftPoint.y - anchorNorm.y * newHeight
+        let desiredCenterX = desiredMinX + newWidth * 0.5
+        let desiredCenterY = desiredMinY + newHeight * 0.5
+        let rawPan = CGPoint(
+            x: desiredCenterX - containerBounds.midX,
+            y: desiredCenterY - containerBounds.midY
+        )
+
+        zoomScale = newScale
+        panOffset = VideoViewportGeometry.clampedPanOffset(
+            rawPan,
+            videoSize: videoSize,
+            in: containerBounds,
+            zoomScale: newScale
+        )
+    }
+
+    public func pan(byDelta deltaTopLeft: CGPoint, in containerBounds: CGRect) {
+        guard isZoomedIn else { return }
+        let candidate = CGPoint(
+            x: panOffset.x + deltaTopLeft.x,
+            y: panOffset.y + deltaTopLeft.y
+        )
+        panOffset = VideoViewportGeometry.clampedPanOffset(
+            candidate,
+            videoSize: videoSize,
+            in: containerBounds,
+            zoomScale: zoomScale
+        )
+    }
+
+    public func applyWindowScale(_ preset: WindowScalePreset) {
+        guard let window = NSApp.keyWindow ?? NSApp.mainWindow ?? NSApp.windows.first(where: { $0.isVisible }) else {
+            return
+        }
+        if window.styleMask.contains(.fullScreen) {
+            window.toggleFullScreen(nil)
+            return
+        }
+
+        let visible = (window.screen ?? NSScreen.main)?.visibleFrame
+            ?? CGRect(x: 0, y: 0, width: 1440, height: 900)
+
+        let chromeWidth: CGFloat = 104
+        let chromeHeight: CGFloat = 156
+
+        let aspect: CGFloat = (videoSize.width > 0 && videoSize.height > 0)
+            ? (videoSize.width / videoSize.height)
+            : (9.0 / 19.5)
+
+        let maxPhoneHeight = max(440, visible.height - chromeHeight - 8)
+        let maxPhoneWidth = max(320, visible.width - chromeWidth - 8)
+
+        let targetPhoneHeight: CGFloat
+        switch preset {
+        case .standard:
+            targetPhoneHeight = min(720, maxPhoneHeight)
+        case .large:
+            targetPhoneHeight = min(900, maxPhoneHeight)
+        case .extraLarge:
+            targetPhoneHeight = min(1120, maxPhoneHeight)
+        case .fitDisplay:
+            targetPhoneHeight = maxPhoneHeight
+        }
+
+        let effectiveAspect = aspect * min(max(1.0, zoomScale), 2.0)
+        var phoneHeight = targetPhoneHeight
+        var phoneWidth = phoneHeight * effectiveAspect
+
+        if phoneWidth > maxPhoneWidth {
+            phoneWidth = maxPhoneWidth
+            if aspect > 1.0 {
+                phoneHeight = min(maxPhoneHeight, phoneWidth / effectiveAspect)
+            }
+        }
+
+        let newWidth = max(430, min(visible.width, round(phoneWidth + chromeWidth)))
+        let newHeight = max(580, min(visible.height, round(phoneHeight + chromeHeight)))
+
+        let currentFrame = window.frame
+        var originX = currentFrame.midX - newWidth * 0.5
+        var originY = currentFrame.midY - newHeight * 0.5
+
+        originX = min(max(visible.minX, originX), visible.maxX - newWidth)
+        originY = min(max(visible.minY, originY), visible.maxY - newHeight)
+
+        let targetFrame = CGRect(x: originX, y: originY, width: newWidth, height: newHeight)
+        window.setFrame(targetFrame, display: true, animate: true)
+        showToast(preset.rawValue)
+    }
+
+    public func toggleFullScreen() {
+        guard let window = NSApp.keyWindow ?? NSApp.mainWindow ?? NSApp.windows.first(where: { $0.isVisible }) else {
+            return
+        }
+        window.toggleFullScreen(nil)
     }
 
     private func showToast(_ message: String) {

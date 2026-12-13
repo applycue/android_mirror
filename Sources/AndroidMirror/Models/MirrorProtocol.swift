@@ -237,9 +237,12 @@ public enum ControlPacketEncoder {
     }
 }
 
-/// Maps fitted aspect-ratio video viewport coordinates inside an NSView (top-left origin)
+/// Maps fitted and zoomed aspect-ratio video viewport coordinates inside an NSView (top-left origin)
 /// to normalized [0.0, 1.0] device coordinates.
 public enum VideoViewportGeometry {
+    public static let minZoomScale: CGFloat = 1.0
+    public static let maxZoomScale: CGFloat = 4.0
+
     public static func fittedRect(videoSize: CGSize, in containerBounds: CGRect) -> CGRect {
         guard videoSize.width > 0, videoSize.height > 0,
               containerBounds.width > 0, containerBounds.height > 0 else {
@@ -253,17 +256,81 @@ public enum VideoViewportGeometry {
         return CGRect(x: x, y: y, width: width, height: height)
     }
 
+    public static func clampedPanOffset(
+        _ panOffset: CGPoint,
+        videoSize: CGSize,
+        in containerBounds: CGRect,
+        zoomScale: CGFloat
+    ) -> CGPoint {
+        let clampedZoom = min(maxZoomScale, max(minZoomScale, zoomScale))
+        guard clampedZoom > 1.0001 else { return .zero }
+
+        let base = fittedRect(videoSize: videoSize, in: containerBounds)
+        let zoomedWidth = base.width * clampedZoom
+        let zoomedHeight = base.height * clampedZoom
+
+        let maxPanX = max(0.0, (zoomedWidth - containerBounds.width) * 0.5)
+        let maxPanY = max(0.0, (zoomedHeight - containerBounds.height) * 0.5)
+
+        return CGPoint(
+            x: min(maxPanX, max(-maxPanX, panOffset.x)),
+            y: min(maxPanY, max(-maxPanY, panOffset.y))
+        )
+    }
+
+    public static func zoomedRect(
+        videoSize: CGSize,
+        in containerBounds: CGRect,
+        zoomScale: CGFloat,
+        panOffset: CGPoint
+    ) -> CGRect {
+        let clampedZoom = min(maxZoomScale, max(minZoomScale, zoomScale))
+        let base = fittedRect(videoSize: videoSize, in: containerBounds)
+        guard clampedZoom > 1.0001 else { return base }
+
+        let width = base.width * clampedZoom
+        let height = base.height * clampedZoom
+        let clampedPan = clampedPanOffset(
+            panOffset,
+            videoSize: videoSize,
+            in: containerBounds,
+            zoomScale: clampedZoom
+        )
+
+        let centerX = containerBounds.midX + clampedPan.x
+        let centerY = containerBounds.midY + clampedPan.y
+        return CGRect(
+            x: centerX - width * 0.5,
+            y: centerY - height * 0.5,
+            width: width,
+            height: height
+        )
+    }
+
     public static func normalizedPoint(
         for viewPoint: CGPoint,
         videoSize: CGSize,
         in containerBounds: CGRect,
+        zoomScale: CGFloat = 1.0,
+        panOffset: CGPoint = .zero,
         clampToEdges: Bool
     ) -> CGPoint? {
-        let rect = fittedRect(videoSize: videoSize, in: containerBounds)
+        guard containerBounds.width > 0, containerBounds.height > 0 else {
+            return nil
+        }
+        if !clampToEdges && !containsInclusive(containerBounds, viewPoint) {
+            return nil
+        }
+        let rect = zoomedRect(
+            videoSize: videoSize,
+            in: containerBounds,
+            zoomScale: zoomScale,
+            panOffset: panOffset
+        )
         guard rect.width > 0, rect.height > 0 else {
             return nil
         }
-        if !clampToEdges && !rect.contains(viewPoint) {
+        if !clampToEdges && !containsInclusive(rect, viewPoint) {
             return nil
         }
         let rawX = (viewPoint.x - rect.minX) / rect.width
@@ -271,6 +338,10 @@ public enum VideoViewportGeometry {
         let clampedX = min(1.0, max(0.0, rawX))
         let clampedY = min(1.0, max(0.0, rawY))
         return CGPoint(x: clampedX, y: clampedY)
+    }
+
+    private static func containsInclusive(_ rect: CGRect, _ point: CGPoint) -> Bool {
+        point.x >= rect.minX && point.x <= rect.maxX && point.y >= rect.minY && point.y <= rect.maxY
     }
 }
 

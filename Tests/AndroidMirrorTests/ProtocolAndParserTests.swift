@@ -86,6 +86,47 @@ final class ProtocolAndParserTests: XCTestCase {
         XCTAssertEqual(centerTap?.y ?? -1, 0.25, accuracy: 0.0001)
     }
 
+    func testZoomedAndPannedViewportCoordinateMapping() {
+        // Container 800x1000, video 400x1000 -> baseRect is 400x1000.
+        // At 2.0x zoom -> zoomedRect is 800x2000 (fills 800 width, maxPanY = (2000 - 1000)/2 = 500).
+        let container = CGRect(x: 0, y: 0, width: 800, height: 1000)
+        let videoSize = CGSize(width: 400, height: 1000)
+
+        // Pan all the way to the top edge of the phone (panOffset.y = +500 shifts video center down by 500, so minY = 0)
+        let pannedTop = VideoViewportGeometry.clampedPanOffset(
+            CGPoint(x: 999, y: 999),
+            videoSize: videoSize,
+            in: container,
+            zoomScale: 2.0
+        )
+        XCTAssertEqual(pannedTop.x, 0.0, accuracy: 0.0001)
+        XCTAssertEqual(pannedTop.y, 500.0, accuracy: 0.0001)
+
+        // Clicking top-left of container (0, 0) when panned to top maps to (0.0, 0.0) on device
+        let topCornerTap = VideoViewportGeometry.normalizedPoint(
+            for: CGPoint(x: 0, y: 0),
+            videoSize: videoSize,
+            in: container,
+            zoomScale: 2.0,
+            panOffset: pannedTop,
+            clampToEdges: false
+        )
+        XCTAssertEqual(topCornerTap?.x ?? -1, 0.0, accuracy: 0.0001)
+        XCTAssertEqual(topCornerTap?.y ?? -1, 0.0, accuracy: 0.0001)
+
+        // Clicking bottom of container (400, 1000) when panned to top maps to middle of phone height (0.5, 0.5)
+        let midPhoneTap = VideoViewportGeometry.normalizedPoint(
+            for: CGPoint(x: 400, y: 1000),
+            videoSize: videoSize,
+            in: container,
+            zoomScale: 2.0,
+            panOffset: pannedTop,
+            clampToEdges: false
+        )
+        XCTAssertEqual(midPhoneTap?.x ?? -1, 0.5, accuracy: 0.0001)
+        XCTAssertEqual(midPhoneTap?.y ?? -1, 0.5, accuracy: 0.0001)
+    }
+
     func testControlPacketEncodingLengths() {
         let touch = ControlPacketEncoder.touch(action: .down, pointerId: 0, normX: 0.25, normY: 0.75)
         XCTAssertEqual(touch.count, 14)

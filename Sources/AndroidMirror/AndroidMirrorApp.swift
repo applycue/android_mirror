@@ -33,8 +33,48 @@ struct AndroidMirrorApp: App {
                     appDelegate.session = session
                 }
         }
-        .defaultSize(width: 520, height: 880)
+        .defaultSize(width: 540, height: 920)
         .commands {
+            CommandGroup(after: .toolbar) {
+                Button("Zoom In") {
+                    session.zoomIn()
+                }
+                .keyboardShortcut("=", modifiers: [.command])
+
+                Button("Zoom Out") {
+                    session.zoomOut()
+                }
+                .keyboardShortcut("-", modifiers: [.command])
+
+                Button("Actual Size (100%)") {
+                    session.resetZoom()
+                }
+                .keyboardShortcut("0", modifiers: [.command])
+                .disabled(!session.isZoomedIn)
+
+                Divider()
+
+                Button("Standard Window (1×)") {
+                    session.applyWindowScale(.standard)
+                }
+                .keyboardShortcut("1", modifiers: [.command])
+
+                Button("Large Window (1.25×)") {
+                    session.applyWindowScale(.large)
+                }
+                .keyboardShortcut("2", modifiers: [.command])
+
+                Button("Extra-Large Window (1.5×)") {
+                    session.applyWindowScale(.extraLarge)
+                }
+                .keyboardShortcut("3", modifiers: [.command])
+
+                Button("Fit Mac Screen Height") {
+                    session.applyWindowScale(.fitDisplay)
+                }
+                .keyboardShortcut("z", modifiers: [.command, .control])
+            }
+
             CommandMenu("Device") {
                 Button("Navigate Back") {
                     session.navigateBack()

@@ -16,9 +16,10 @@ A native, low-latency USB screen mirroring and device control application for ma
 - **Mac Keyboard Typing & Clipboard Sync**:
   - Type directly into focused Android text inputs from your Mac keyboard.
   - Press `⌘V` to push your Mac clipboard to the phone and paste immediately (including URLs, multi-line text, and emojis).
-- **Dynamic Orientation & Quality Presets**:
-  - Automatically detects portrait ↔ landscape rotation and reconfigures video aspect ratio and touch mapping on the fly.
-  - Switch live between **720p Ultra-Low Latency**, **1080p+ Balanced**, and **Full HD Sharp**.
+- **Dynamic Orientation, Zoom & Bigger-Screen Scaling**:
+  - **Window Size Presets & Full Screen**: One-click scaling (`1×`, `1.25×`, `1.5×`, **Fit Mac Screen Height** `⌃⌘Z`, and **Full Screen** `⌃⌘F`) to fill larger Mac monitors.
+  - **Interactive Magnifier Zoom (`100%` – `400%`)**: Zoom in (`⌘+` / `⌘-` / `⌘0` or `⌘/⌥ + Scroll` anchored around your cursor), pan with `⌥ + Drag` or Middle-Mouse Drag, and keep clicking/swiping with sub-pixel accuracy while zoomed.
+  - Automatically detects portrait ↔ landscape rotation and switches live between **720p Ultra-Low Latency**, **1080p+ Balanced**, **Full HD Sharp**, and **Native QHD+ (Max Clarity)**.
 
 ---
 
@@ -114,10 +115,16 @@ make test
 | **Right-Click** | Navigate **Back** |
 | **Two-Finger Scroll / Mouse Wheel** | Vertical & horizontal scroll at cursor position |
 | **Two-Finger Pinch** | Two-finger pinch-to-zoom centered at cursor |
+| **`⌘ + Scroll` / `⌥ + Scroll` / `⌥ + Pinch`** | **Zoom Mac mirror viewport (`100%`–`400%`)** anchored at cursor |
+| **`⌥ + Drag` or Middle-Mouse Drag** | **Pan around zoomed viewport** without sending touches to phone |
 
 ### Keyboard Shortcuts & Navigation
-| Shortcut / Control | Action on Android Device |
+| Shortcut / Control | Action on Android Device / Window |
 | :--- | :--- |
+| `⌘+` / `⌘-` / `⌘0` | **Zoom In / Zoom Out / Reset to 100%** |
+| `⌘1` / `⌘2` / `⌘3` | Resize window to **Standard (1×)** / **Large (1.25×)** / **Extra-Large (1.5×)** |
+| `⌃⌘Z` | **Fit Mac Screen Height** (maximizes phone height on your monitor) |
+| `⌃⌘F` | **Toggle macOS Full Screen** |
 | `Esc` or `⌘[` | **Back** button |
 | `⇧⌘H` | **Home** button |
 | `⇧⌘R` | **Recents** (App Switcher) |
