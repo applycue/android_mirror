@@ -10,6 +10,18 @@ xcuserdata/
 # macOS metadata
 .DS_Store
 
+# Local environment, signing keys, and user captures
+.env
+.env.*
+local.properties
+*.keystore
+*.jks
+*.p12
+*.cer
+*.mobileprovision
+android_screenshot_*.png
+*.log
+
 # Temporary / editor files
 *.swp
 *~

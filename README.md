@@ -1,5 +1,9 @@
 # Android Mirror for macOS
 
+[![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
+[![Platform](https://img.shields.io/badge/Platform-macOS_14%2B-black.svg)](#prerequisites)
+[![Swift](https://img.shields.io/badge/Swift-5.10_%7C_6.0-orange.svg)](Package.swift)
+
 A native, low-latency USB screen mirroring and device control application for macOS. Built with **SwiftUI + AppKit**, hardware **Apple VideoToolbox** H.264 decoding, zero-copy **IOSurface** GPU rendering, and a lightweight on-device Android agent (`app_process` + `MediaCodec` + `InputManager`).
 
 ---
@@ -142,6 +146,7 @@ make test
 
 ```text
 android_mirror/
+├── LICENSE                                   # Apache License 2.0
 ├── Makefile                                  # Convenience targets: app, build, server, run, test, clean
 ├── Package.swift                             # SwiftPM manifest (macOS 14+)
 ├── README.md                                 # Usage, setup, and shortcut reference
@@ -183,3 +188,10 @@ android_mirror/
 - **Device not appearing**: Ensure your USB-C cable supports data transfer (some charging-only cables omit USB D+/D- lines) and verify `adb devices` lists your serial.
 - **Video streams cleanly, but taps/clicks do nothing**: On Xiaomi (MIUI/HyperOS) or certain OPPO/Realme ROMs, open **Developer options** and enable **USB debugging (Security settings)** (or **Disable permission monitoring**), then reconnect.
 - **Could not locate `adb`**: Install Android Platform-Tools (`brew install android-platform-tools` or via Android Studio) or launch with `ADB_PATH=/path/to/adb open build/AndroidMirror.app`.
+
+---
+
+## License
+
+Licensed under the **Apache License, Version 2.0**. See [LICENSE](LICENSE) for full terms and conditions.
+

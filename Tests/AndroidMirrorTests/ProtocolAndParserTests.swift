@@ -150,16 +150,16 @@ final class ProtocolAndParserTests: XCTestCase {
     func testAdbDevicesOutputParsing() {
         let sample = """
         List of devices attached
-        2B141FDH300ABC         device usb:1-1 product:husky model:Pixel_8_Pro device:husky transport_id:4
-        R5CT123456Z            unauthorized usb:1-2 transport_id:5
+        MOCK_USB_SERIAL_01     device usb:1-1 product:husky model:Pixel_8_Pro device:husky transport_id:4
+        MOCK_USB_SERIAL_02     unauthorized usb:1-2 transport_id:5
 
         """
         let parsed = AdbClient.parseDevicesOutput(sample)
         XCTAssertEqual(parsed.count, 2)
-        XCTAssertEqual(parsed[0].serial, "2B141FDH300ABC")
+        XCTAssertEqual(parsed[0].serial, "MOCK_USB_SERIAL_01")
         XCTAssertEqual(parsed[0].state, .online)
         XCTAssertEqual(parsed[0].shortName, "Pixel 8 Pro")
-        XCTAssertEqual(parsed[1].serial, "R5CT123456Z")
+        XCTAssertEqual(parsed[1].serial, "MOCK_USB_SERIAL_02")
         XCTAssertEqual(parsed[1].state, .unauthorized)
     }
 
