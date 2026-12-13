@@ -191,6 +191,12 @@ android_mirror/
 
 ---
 
+## Project Status & Contributions
+
+This project is shared **as-is** for reference and personal use, with no warranty or active support obligations. External issues, feature requests, and unsolicited pull requests are not currently accepted—if you need custom modifications, feel free to fork the repository under the terms of the license below.
+
+---
+
 ## License
 
 Licensed under the **Apache License, Version 2.0**. See [LICENSE](LICENSE) for full terms and conditions.
