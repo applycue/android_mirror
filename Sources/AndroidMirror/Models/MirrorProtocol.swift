@@ -1,9 +1,11 @@
 import AppKit
 import CoreGraphics
 import Foundation
+import Security
 
 public enum MirrorWireConstants {
     public static let magic: [UInt8] = [0x41, 0x4D, 0x49, 0x52] // "AMIR"
+    public static let authTokenByteLength = 16
     public static let deviceNameLength = 64
     public static let handshakeByteLength = 4 + 64 + 4 + 4 + 4 + 4 + 1 // 85 bytes
 
@@ -164,6 +166,22 @@ public enum ProtocolError: LocalizedError {
         case .unknownPacketType(let t):
             return String(format: "Unknown stream packet type 0x%02X.", t)
         }
+    }
+}
+
+/// Generates cryptographically random 128-bit one-time tokens to authenticate
+/// the `127.0.0.1` ADB-forwarded stream against local port scanners or sandboxed apps.
+public enum SessionAuthToken {
+    public static func generate() -> (rawBytes: Data, hexString: String) {
+        var bytes = [UInt8](repeating: 0, count: MirrorWireConstants.authTokenByteLength)
+        let status = SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes)
+        if status != errSecSuccess {
+            for i in 0..<bytes.count {
+                bytes[i] = UInt8.random(in: 0...255)
+            }
+        }
+        let hex = bytes.map { String(format: "%02x", $0) }.joined()
+        return (Data(bytes), hex)
     }
 }
 

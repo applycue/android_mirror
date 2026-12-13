@@ -8,19 +8,21 @@ This document describes the internal design of **Android Mirror** across the on-
 
 1. **USB Discovery (`AdbClient`)**:
    - Polls `adb devices -l` every 2 seconds to detect USB-attached devices and their authorization status (`device`, `unauthorized`, `offline`).
-2. **Agent Deployment & Tunneling**:
+2. **Agent Deployment & Authenticated Tunneling**:
+   - Generates a fresh 128-bit cryptographic one-time session token (`SecRandomCopyBytes`).
    - Pushes `android-mirror-server.jar` (a DEX archive containing `classes.dex`) to `/data/local/tmp/android-mirror-server.jar`.
    - Runs `adb -s <serial> forward tcp:0 localabstract:android_mirror` so ADB allocates a free local TCP port on `127.0.0.1` tunneled over USB directly to the Android abstract domain socket `android_mirror`.
    - Starts the agent as the `shell` user (`UID 2000`):
      ```sh
      CLASSPATH=/data/local/tmp/android-mirror-server.jar \
-       app_process / com.mirror.server.MirrorServer <maxSize> <bitRate>
+       app_process / com.mirror.server.MirrorServer <maxSize> <bitRate> <hexAuthToken>; \
+       rm -f /data/local/tmp/android-mirror-server.jar
      ```
-   - Waits for stdout marker `MIRROR_SERVER_LISTENING` before connecting the macOS TCP socket so startup is race-free.
+   - Waits for stdout marker `MIRROR_SERVER_LISTENING` before connecting the macOS TCP socket so startup is race-free. Once connected, `MirrorServer` immediately closes its `LocalServerSocket` listener and validates the 16-byte client auth token in constant time before initializing display capture or input injection.
 3. **Low-Latency Socket (`LowLatencySocket`)**:
-   - Connects to `127.0.0.1:<port>` with `TCP_NODELAY = 1` (disabling Nagle buffering so 14-byte touch/key packets transmit immediately) and `SO_NOSIGPIPE = 1`.
+   - Connects to `127.0.0.1:<port>` with `TCP_NODELAY = 1` (disabling Nagle buffering so 14-byte touch/key packets transmit immediately) and `SO_NOSIGPIPE = 1`, and writes the 16-byte one-time session token as its first payload.
 4. **Teardown**:
-   - Closing the socket causes `MirrorServer` to exit cleanly, releasing the `VirtualDisplay` and `MediaCodec` encoder and leaving zero background processes on the phone. `AdbClient` also removes the `adb forward` rule.
+   - Closing the socket causes `MirrorServer` to exit cleanly, releasing the `VirtualDisplay` and `MediaCodec` encoder, deleting `/data/local/tmp/android-mirror-server.jar`, and leaving zero background processes on the phone. `AdbClient` also removes the `adb forward` rule and ensures remote JAR removal.
 
 ---
 
@@ -67,6 +69,11 @@ Running inside `app_process` as `com.android.shell` (`UID 2000`) requires reflec
 ## 5. Binary Wire Protocol Specification
 
 All multi-byte integers and IEEE-754 floats are **big-endian** (network byte order).
+
+### Client → Server Initial Authentication (`16 bytes`, sent immediately on TCP connect)
+| Offset | Size | Type | Description |
+| :--- | :--- | :--- | :--- |
+| `0` | `16` | `Bytes` | 128-bit one-time session token verified in constant time before server handshake |
 
 ### Server → Mac Stream
 

@@ -63,6 +63,7 @@ cat > "$CONTENTS_DIR/Info.plist" << 'EOF'
 </plist>
 EOF
 
-codesign --force --deep --sign - "$APP_DIR" >/dev/null 2>&1 || true
+# Sign with macOS Hardened Runtime (--options runtime) to block DYLD injection & task_for_pid attaches
+codesign --force --deep --options runtime --sign - "$APP_DIR"
 
-echo "Successfully packaged: $APP_DIR"
+echo "Successfully packaged (Hardened Runtime enabled): $APP_DIR"

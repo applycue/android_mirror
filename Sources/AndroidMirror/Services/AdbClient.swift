@@ -29,6 +29,7 @@ public struct RunningDeviceServer: @unchecked Sendable {
     public let process: Process
     public let localPort: UInt16
     public let deviceSerial: String
+    public let sessionToken: Data
 }
 
 /// Manages USB device discovery, pushing the on-device agent JAR, setting up `adb forward`,
@@ -178,8 +179,9 @@ public final class AdbClient: Sendable {
             throw AdbError.invalidForwardPort(forwardOut)
         }
 
-        // 4. Spawn app_process and wait until it prints MIRROR_SERVER_LISTENING
-        let remoteCmd = "CLASSPATH=\(Self.remoteJarPath) app_process / com.mirror.server.MirrorServer \(maxSize) \(bitRate)"
+        // 4. Generate 128-bit one-time session token and spawn app_process
+        let authToken = SessionAuthToken.generate()
+        let remoteCmd = "CLASSPATH=\(Self.remoteJarPath) app_process / com.mirror.server.MirrorServer \(maxSize) \(bitRate) \(authToken.hexString); rm -f \(Self.remoteJarPath)"
         let process = Process()
         process.executableURL = adbURL
         process.arguments = ["-s", serial, "shell", remoteCmd]
@@ -219,12 +221,18 @@ public final class AdbClient: Sendable {
         let deadline = Date().addingTimeInterval(4.5)
         while Date() < deadline {
             if collector.isListening {
-                return RunningDeviceServer(process: process, localPort: port, deviceSerial: serial)
+                return RunningDeviceServer(
+                    process: process,
+                    localPort: port,
+                    deviceSerial: serial,
+                    sessionToken: authToken.rawBytes
+                )
             }
             if !process.isRunning {
                 stdoutPipe.fileHandleForReading.readabilityHandler = nil
                 stderrPipe.fileHandleForReading.readabilityHandler = nil
                 _ = try? await runAdb(["-s", serial, "forward", "--remove", "tcp:\(port)"])
+                _ = try? await runAdb(["-s", serial, "shell", "rm -f \(Self.remoteJarPath)"])
                 throw AdbError.commandFailed(
                     command: "app_process MirrorServer",
                     exitCode: process.terminationStatus,
@@ -236,6 +244,7 @@ public final class AdbClient: Sendable {
 
         process.terminate()
         _ = try? await runAdb(["-s", serial, "forward", "--remove", "tcp:\(port)"])
+        _ = try? await runAdb(["-s", serial, "shell", "rm -f \(Self.remoteJarPath)"])
         throw AdbError.serverStartupTimeout(stderr: collector.stderrSnapshot)
     }
 
@@ -246,14 +255,20 @@ public final class AdbClient: Sendable {
         let adb = adbURL
         let serial = server.deviceSerial
         let port = server.localPort
+        let remoteJar = Self.remoteJarPath
         DispatchQueue.global(qos: .utility).async {
-            let cleanup = Process()
-            cleanup.executableURL = adb
-            cleanup.arguments = ["-s", serial, "forward", "--remove", "tcp:\(port)"]
-            cleanup.standardOutput = Pipe()
-            cleanup.standardError = Pipe()
-            try? cleanup.run()
-            cleanup.waitUntilExit()
+            for args in [
+                ["-s", serial, "forward", "--remove", "tcp:\(port)"],
+                ["-s", serial, "shell", "rm -f \(remoteJar)"]
+            ] {
+                let cleanup = Process()
+                cleanup.executableURL = adb
+                cleanup.arguments = args
+                cleanup.standardOutput = Pipe()
+                cleanup.standardError = Pipe()
+                try? cleanup.run()
+                cleanup.waitUntilExit()
+            }
         }
     }
 

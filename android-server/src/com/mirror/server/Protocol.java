@@ -14,6 +14,7 @@ public final class Protocol {
 
     public static final String SOCKET_NAME = "android_mirror";
     public static final byte[] MAGIC = new byte[] { 'A', 'M', 'I', 'R' };
+    public static final int AUTH_TOKEN_BYTE_LENGTH = 16;
     public static final int DEVICE_NAME_FIELD_LENGTH = 64;
 
     // Server -> Mac packet types

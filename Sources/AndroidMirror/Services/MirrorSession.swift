@@ -118,6 +118,30 @@ final class LowLatencySocket: @unchecked Sendable {
         return buffer
     }
 
+    func sendExact(_ packet: Data) throws {
+        let currentFD: Int32 = {
+            stateLock.lock()
+            defer { stateLock.unlock() }
+            return closed ? -1 : fd
+        }()
+        guard currentFD >= 0 else {
+            throw POSIXError(.ENOTCONN)
+        }
+
+        try packet.withUnsafeBytes { rawBuf in
+            guard let base = rawBuf.baseAddress else { return }
+            var sent = 0
+            while sent < packet.count {
+                let n = Darwin.send(currentFD, base.advanced(by: sent), packet.count - sent, 0)
+                if n <= 0 {
+                    if errno == EINTR { continue }
+                    throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+                }
+                sent += n
+            }
+        }
+    }
+
     func sendAsync(_ packet: Data) {
         writeQueue.async { [weak self] in
             guard let self else { return }
@@ -295,6 +319,8 @@ public final class MirrorSession: ObservableObject {
 
             let sock = LowLatencySocket()
             try sock.connectLocalhost(port: server.localPort)
+            // Immediately authenticate the localhost socket with the 128-bit one-time token
+            try sock.sendExact(server.sessionToken)
             self.socket = sock
 
             let videoDecoder = H264VideoDecoder { [weak self] pixelBuffer, _ in

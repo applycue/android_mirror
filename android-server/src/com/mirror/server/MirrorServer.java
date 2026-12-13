@@ -10,20 +10,27 @@ import java.io.BufferedOutputStream;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.EOFException;
+import java.io.File;
 import java.io.IOException;
+import java.security.MessageDigest;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Main entrypoint invoked on the Android device via:
- * CLASSPATH=/data/local/tmp/android-mirror-server.jar app_process / com.mirror.server.MirrorServer [maxSize] [bitRate]
+ * CLASSPATH=/data/local/tmp/android-mirror-server.jar app_process / com.mirror.server.MirrorServer [maxSize] [bitRate] [hexAuthToken]
  */
 public final class MirrorServer {
+    private static final String DEFAULT_JAR_PATH = "/data/local/tmp/android-mirror-server.jar";
+
     private MirrorServer() {}
 
     public static void main(String[] args) {
+        Runtime.getRuntime().addShutdownHook(new Thread(MirrorServer::cleanupAgentJar, "mirror-jar-cleanup"));
+
         Thread.setDefaultUncaughtExceptionHandler((t, e) -> {
             System.err.println("[MirrorServer] Uncaught exception on " + t.getName() + ": " + e);
             e.printStackTrace(System.err);
+            cleanupAgentJar();
         });
 
         try {
@@ -35,31 +42,75 @@ public final class MirrorServer {
 
         int maxSize = 1280;
         int bitRate = 8_000_000;
+        byte[] expectedAuthToken = null;
+
         if (args.length >= 1) {
             maxSize = parsePositiveInt(args[0], maxSize);
         }
         if (args.length >= 2) {
             bitRate = parsePositiveInt(args[1], bitRate);
         }
-
-        try (LocalServerSocket serverSocket = new LocalServerSocket(Protocol.SOCKET_NAME)) {
-            System.out.println("MIRROR_SERVER_LISTENING");
-            System.out.flush();
-
-            try (LocalSocket clientSocket = serverSocket.accept()) {
-                handleSession(clientSocket, maxSize, bitRate);
+        if (args.length >= 3) {
+            expectedAuthToken = parseHexToken(args[2]);
+            if (expectedAuthToken == null) {
+                System.err.println("[MirrorServer] Invalid session auth token format.");
+                cleanupAgentJar();
+                System.exit(1);
             }
+        }
+
+        LocalSocket clientSocket = null;
+        try {
+            LocalServerSocket serverSocket = new LocalServerSocket(Protocol.SOCKET_NAME);
+            try {
+                System.out.println("MIRROR_SERVER_LISTENING");
+                System.out.flush();
+                clientSocket = serverSocket.accept();
+            } finally {
+                // Close abstract listener immediately after accepting the single authorized client
+                try {
+                    serverSocket.close();
+                } catch (IOException ignored) {
+                }
+            }
+
+            handleSession(clientSocket, maxSize, bitRate, expectedAuthToken);
         } catch (Throwable t) {
             System.err.println("[MirrorServer] Fatal error: " + t.getMessage());
             t.printStackTrace(System.err);
+            cleanupAgentJar();
             System.exit(1);
+        } finally {
+            if (clientSocket != null) {
+                try {
+                    clientSocket.close();
+                } catch (IOException ignored) {
+                }
+            }
+            cleanupAgentJar();
         }
         System.exit(0);
     }
 
-    private static void handleSession(LocalSocket socket, int maxSize, int bitRate) throws IOException {
+    private static void handleSession(
+            LocalSocket socket,
+            int maxSize,
+            int bitRate,
+            byte[] expectedAuthToken
+    ) throws IOException {
         DataInputStream in = new DataInputStream(new BufferedInputStream(socket.getInputStream(), 16 * 1024));
         DataOutputStream out = new DataOutputStream(new BufferedOutputStream(socket.getOutputStream(), 128 * 1024));
+
+        // Verify one-time 128-bit session token before touching display or input subsystems
+        if (expectedAuthToken != null) {
+            socket.setSoTimeout(3_000);
+            byte[] receivedToken = new byte[Protocol.AUTH_TOKEN_BYTE_LENGTH];
+            in.readFully(receivedToken);
+            if (!MessageDigest.isEqual(expectedAuthToken, receivedToken)) {
+                throw new SecurityException("Session authentication token mismatch");
+            }
+            socket.setSoTimeout(0);
+        }
 
         int displayId = 0;
         DisplayInfoSnapshot initialInfo = DisplayInfoSnapshot.query(displayId);
@@ -161,6 +212,33 @@ public final class MirrorServer {
             System.err.println("[MirrorServer] Control stream closed: " + e.getMessage());
         } finally {
             capture.stop();
+        }
+    }
+
+    private static byte[] parseHexToken(String hex) {
+        if (hex == null || hex.length() != Protocol.AUTH_TOKEN_BYTE_LENGTH * 2) {
+            return null;
+        }
+        byte[] out = new byte[Protocol.AUTH_TOKEN_BYTE_LENGTH];
+        for (int i = 0; i < out.length; i++) {
+            int hi = Character.digit(hex.charAt(i * 2), 16);
+            int lo = Character.digit(hex.charAt(i * 2 + 1), 16);
+            if (hi < 0 || lo < 0) {
+                return null;
+            }
+            out[i] = (byte) ((hi << 4) | lo);
+        }
+        return out;
+    }
+
+    private static void cleanupAgentJar() {
+        try {
+            File jarFile = new File(DEFAULT_JAR_PATH);
+            if (jarFile.exists()) {
+                //noinspection ResultOfMethodCallIgnored
+                jarFile.delete();
+            }
+        } catch (Throwable ignored) {
         }
     }
 

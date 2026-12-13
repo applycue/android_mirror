@@ -197,4 +197,14 @@ final class ProtocolAndParserTests: XCTestCase {
             .text("A")
         )
     }
+
+    func testSessionAuthTokenGeneration() {
+        let tokenA = SessionAuthToken.generate()
+        let tokenB = SessionAuthToken.generate()
+
+        XCTAssertEqual(tokenA.rawBytes.count, 16)
+        XCTAssertEqual(tokenA.hexString.count, 32)
+        XCTAssertNotEqual(tokenA.rawBytes, tokenB.rawBytes)
+        XCTAssertNotEqual(tokenA.hexString, tokenB.hexString)
+    }
 }
