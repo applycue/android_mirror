@@ -1,0 +1,15 @@
+# SwiftPM & Xcode build directories
+.build/
+build/
+.swiftpm/
+DerivedData/
+*.xcodeproj
+*.xcworkspace
+xcuserdata/
+
+# macOS metadata
+.DS_Store
+
+# Temporary / editor files
+*.swp
+*~
