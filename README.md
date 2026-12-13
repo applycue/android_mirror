@@ -150,6 +150,7 @@ android_mirror/
 ├── Makefile                                  # Convenience targets: app, build, server, run, test, clean
 ├── Package.swift                             # SwiftPM manifest (macOS 14+)
 ├── README.md                                 # Usage, setup, and shortcut reference
+├── SECURITY.md                               # Security model & private vulnerability reporting
 ├── docs/
 │   └── ARCHITECTURE.md                       # Wire protocol & subsystem internals
 ├── scripts/
